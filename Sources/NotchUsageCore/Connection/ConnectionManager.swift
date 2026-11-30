@@ -49,6 +49,8 @@ public final class ConnectionManager {
 
     static let organizationKey = "webOrganizationID"
     private var recoveryGate = RecoveryGate()
+    /// Fin du login de Claude Code, d'après la dernière lecture réussie de son entrée.
+    public private(set) var claudeCodeLoginEndsAt: Date?
 
     public init(credentials: any CredentialStore, claudeCode: any ClaudeCodeCredentialSource, http: any HTTPClient,
                 snapshots: any SnapshotStore, defaults: UserDefaults,
@@ -74,6 +76,7 @@ public final class ConnectionManager {
         do { token = try ClaudeCodeCredentialReader.accessToken(from: json) } catch {
             throw error == .signedOut ? .claudeCodeSignedOut : .claudeCodeMalformed
         }
+        claudeCodeLoginEndsAt = token.loginEndsAt
         guard !token.isExpired(at: now()) else {
             log("Claude Code token expired, waiting for renewal")
             throw .claudeCodeExpired(token.subscriptionType)
@@ -105,6 +108,7 @@ public final class ConnectionManager {
         do { token = try ClaudeCodeCredentialReader.accessToken(from: json) } catch {
             return error == .signedOut ? .signedOut : .unavailable
         }
+        claudeCodeLoginEndsAt = token.loginEndsAt
         guard !token.isExpired(at: now()) else { return .expired }
         let current = try? credentials.read(.oauthAccessToken)
         guard token.accessToken != current else { return .unchanged }
@@ -163,6 +167,7 @@ public final class ConnectionManager {
     public func signOut() {
         for key in CredentialKey.allCases { try? credentials.delete(key) }
         defaults.removeObject(forKey: Self.organizationKey)
+        claudeCodeLoginEndsAt = nil
         try? snapshots.wipe()
         log("signed out, credentials and cache wiped")
     }

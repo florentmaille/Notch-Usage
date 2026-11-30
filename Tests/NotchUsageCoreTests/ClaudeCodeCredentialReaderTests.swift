@@ -60,6 +60,16 @@ struct ClaudeCodeCredentialReaderTests {
         #expect(token.isExpired(at: exp.addingTimeInterval(3600)))
     }
 
+    /// Fin du login (millisecondes, comme l'écrit Claude Code) ; absente des entrées anciennes.
+    @Test func loginEnd() throws {
+        let json = #"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-x","refreshToken":"sk-ant-ort01-y","refreshTokenExpiresAt":1795870617900}}"#
+        let token = try ClaudeCodeCredentialReader.accessToken(from: Data(json.utf8))
+        #expect(token.loginEndsAt == Date(timeIntervalSince1970: 1_795_870_617.9))
+        #expect(!Mirror(reflecting: token).children.contains { "\($0.value)".contains("ort01") })
+        let old = try ClaudeCodeCredentialReader.accessToken(from: Fixture.data("claude-code-credentials.json"))
+        #expect(old.loginEndsAt == nil)
+    }
+
     @Test func noExpiryIsNeverExpired() throws {
         let json = #"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-x"}}"#
         let token = try ClaudeCodeCredentialReader.accessToken(from: Data(json.utf8))

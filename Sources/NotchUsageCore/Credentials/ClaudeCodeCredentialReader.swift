@@ -5,6 +5,9 @@ public struct ClaudeCodeToken: Sendable, Equatable {
     public let accessToken: String
     public let subscriptionType: SubscriptionType
     public let expiresAt: Date?
+    /// Fin du login de Claude Code : au-delà, il ne renouvelle plus ses jetons et se déconnecte. Seule la date
+    /// est lue, jamais le jeton de renouvellement lui-même.
+    public let loginEndsAt: Date?
 
     /// Marge de 60 s : un jeton qui expire dans la minute échouerait au relevé.
     public func isExpired(at now: Date) -> Bool {
@@ -28,7 +31,8 @@ public enum ClaudeCodeCredentialReader {
         return ClaudeCodeToken(
             accessToken: token,
             subscriptionType: SubscriptionType(serviceValue: oauth["subscriptionType"] as? String),
-            expiresAt: ResetDateParser.parse(oauth["expiresAt"])
+            expiresAt: ResetDateParser.parse(oauth["expiresAt"]),
+            loginEndsAt: ResetDateParser.parse(oauth["refreshTokenExpiresAt"])
         )
     }
 }

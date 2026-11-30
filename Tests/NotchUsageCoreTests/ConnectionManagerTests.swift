@@ -99,6 +99,19 @@ struct ConnectionManagerTests {
         #expect(await signedOut.recoverClaudeCodeToken() == .signedOut)
     }
 
+    /// La fin du login suit chaque lecture réussie de l'entrée, et disparaît à la déconnexion.
+    @Test func loginEndFollowsTheLastRead() async throws {
+        let raw = String(decoding: credentialsJSON(token: "sk-ant-oat01-NEW"), as: UTF8.self)
+            .replacingOccurrences(of: #""claudeAiOauth": {"#, with: #""claudeAiOauth": {"refreshTokenExpiresAt": 1795870617900,"#)
+        try #require(raw.contains("refreshTokenExpiresAt"))
+        let m = manager(source: StubClaudeCodeSource(json: Data(raw.utf8)), http: StubHTTPClient([]))
+        #expect(m.claudeCodeLoginEndsAt == nil)
+        #expect(await m.recoverClaudeCodeToken() == .recovered)
+        #expect(m.claudeCodeLoginEndsAt == Date(timeIntervalSince1970: 1_795_870_617.9))
+        m.signOut()
+        #expect(m.claudeCodeLoginEndsAt == nil)
+    }
+
     /// Reconnexion sur clic : la lecture avec dialogue suffit quand le jeton est bon. Aucune requête à Claude Code.
     @Test func reconnectReadsFirstAndSendsNothingWhenTheTokenIsValid() async throws {
         let source = StubClaudeCodeSource(json: credentialsJSON())

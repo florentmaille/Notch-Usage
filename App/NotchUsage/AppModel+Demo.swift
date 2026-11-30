@@ -64,6 +64,12 @@ extension AppModel {
             let inside = (note.object as? String) == "1"
             MainActor.assumeIsolated { self?.surfaces.debugCapsuleHover(inside) }
         })
+        // `com.notchusage.debug.loginends` objet nombre de jours (négatif : passée) | "off" : avis de fin du login de
+        // Claude Code.
+        demoObservers.append(center.addObserver(forName: .init("com.notchusage.debug.loginends"), object: nil, queue: .main) { [weak self] note in
+            let days = (note.object as? String).flatMap(Double.init)
+            MainActor.assumeIsolated { self?.setDemoLoginEnd(days.map { Date().addingTimeInterval($0 * 86_400) }) }
+        })
         // `com.notchusage.debug.popover` : ouvre le popover de l'item (captures).
         demoObservers.append(center.addObserver(forName: .init("com.notchusage.debug.popover"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.surfaces.debugOpenPopover() }
