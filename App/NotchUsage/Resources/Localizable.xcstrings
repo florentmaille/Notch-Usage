@@ -393,6 +393,16 @@
         }
       }
     },
+    "Claude Code has ended its session. Run claude in Terminal and sign in again (/login): Notch Usage reconnects on its own. Or sign in with your browser.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code a mis fin à sa session. Lancez claude dans le Terminal et reconnectez-vous (/login) : Notch Usage se reconnecte tout seul. Ou connectez-vous avec votre navigateur."
+          }
+        }
+      }
+    },
     "Claude Code is signed out. Run claude in Terminal and sign in, or use your browser.": {
       "localizations": {
         "fr": {

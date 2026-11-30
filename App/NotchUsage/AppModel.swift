@@ -64,6 +64,9 @@ final class AppModel {
     /// Trousseau (Claude Code vient de réécrire son entrée) alors que le jeton est bon. Le remède est un accord dans
     /// le dialogue du Trousseau, pas une requête à Claude.
     private(set) var claudeCodeAccessNeeded = false
+    /// Autre motif : Claude Code a vidé ses jetons (fin de session). Le CLI ne renouvellerait rien ; le tick de 30 s
+    /// reprend le nouveau jeton dès que l'utilisateur s'est reconnecté dans Claude Code.
+    private(set) var claudeCodeSignedOut = false
     var connectionError: String?
     /// Prévisions affichées (003), stabilisées par l'hystérésis ; recalculées à chaque relevé réussi.
     private(set) var forecasts: [String: Forecast] = [:]
@@ -264,6 +267,7 @@ final class AppModel {
     private func noteRecovery(_ recovery: ClaudeCodeRecovery) {
         guard recovery != .throttled else { return }
         claudeCodeAccessNeeded = recovery == .accessNeeded
+        claudeCodeSignedOut = recovery == .signedOut
         Log.auth.notice("Claude Code recovery: \(String(describing: recovery), privacy: .public)")
     }
 
@@ -356,6 +360,10 @@ final class AppModel {
             } catch ConnectionError.claudeCodeExpired {
                 claudeCodeAccessNeeded = false
                 connectionError = String(localized: "The Claude Code session is still expired. Run claude in Terminal, then try again.")
+            } catch ConnectionError.claudeCodeSignedOut {
+                // Le message de l'écran de reconnexion dit déjà quoi faire.
+                claudeCodeAccessNeeded = false
+                claudeCodeSignedOut = true
             } catch {
                 connectionError = error.localizedDescription
                 Log.auth.error("Claude Code reconnection failed: \(error.localizedDescription, privacy: .public)")
@@ -436,7 +444,7 @@ final class AppModel {
 
     private func setAccount(_ account: Account?) {
         self.account = account
-        if account?.status == .connected { connectionError = nil; claudeCodeAccessNeeded = false }
+        if account?.status == .connected { connectionError = nil; claudeCodeAccessNeeded = false; claudeCodeSignedOut = false }
         if let account, let data = try? JSONEncoder().encode(account) {
             defaults.set(data, forKey: Self.accountKey)
         } else {

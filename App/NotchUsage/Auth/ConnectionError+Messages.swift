@@ -23,6 +23,8 @@ extension ConnectionError: @retroactive LocalizedError {
             }
         case .claudeCodeMalformed:
             return String(localized: "The Claude Code credentials could not be read. Open Claude Code once, then retry.")
+        case .claudeCodeSignedOut:
+            return String(localized: "Claude Code has ended its session. Run claude in Terminal and sign in again (/login): Notch Usage reconnects on its own. Or sign in with your browser.")
         case .claudeCodeExpired:
             return String(localized: "Your Claude Code session has expired. Run claude in Terminal once to renew it: Notch Usage reconnects automatically.")
         case .invalidSessionKey:
