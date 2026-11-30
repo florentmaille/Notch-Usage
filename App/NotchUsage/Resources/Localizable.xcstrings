@@ -413,6 +413,36 @@
         }
       }
     },
+    "Claude Code sign-in ends soon": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La connexion à Claude Code expire bientôt"
+          }
+        }
+      }
+    },
+    "Claude Code sign-in has ended": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La connexion à Claude Code a expiré"
+          }
+        }
+      }
+    },
+    "Claude Code signed you out on %@. Sign in again before Notch Usage disconnects.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code vous a déconnecté le %@. Reconnectez-vous avant que Notch Usage ne se déconnecte."
+          }
+        }
+      }
+    },
     "Claude Code was not found on this Mac.": {
       "localizations": {
         "fr": {
@@ -429,6 +459,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Code est introuvable sur ce Mac. Lancez claude dans le Terminal, ou connectez-vous avec votre navigateur."
+          }
+        }
+      }
+    },
+    "Claude Code will sign you out on %@. Sign in again now to keep Notch Usage connected.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code vous déconnectera le %@. Reconnectez-vous dès maintenant pour que Notch Usage reste connecté."
           }
         }
       }
@@ -529,6 +569,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connecté via le navigateur"
+          }
+        }
+      }
+    },
+    "Could not open Terminal. Run claude auth login in Terminal yourself.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d'ouvrir le Terminal. Lancez vous-même claude auth login dans le Terminal."
           }
         }
       }
@@ -1053,6 +1103,16 @@
         }
       }
     },
+    "Sign in to Claude Code": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter à Claude Code"
+          }
+        }
+      }
+    },
     "Sign in with browser": {
       "localizations": {
         "fr": {
@@ -1069,6 +1129,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Déconnexion"
+          }
+        }
+      }
+    },
+    "Signed in? Notch Usage reconnects within a minute. You can close this window.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecté ? Notch Usage se reconnecte en moins d'une minute. Vous pouvez fermer cette fenêtre."
           }
         }
       }

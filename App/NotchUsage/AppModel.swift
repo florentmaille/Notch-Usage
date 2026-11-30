@@ -67,6 +67,15 @@ final class AppModel {
     /// Autre motif : Claude Code a vidé ses jetons (fin de session). Le CLI ne renouvellerait rien ; le tick de 30 s
     /// reprend le nouveau jeton dès que l'utilisateur s'est reconnecté dans Claude Code.
     private(set) var claudeCodeSignedOut = false
+    /// Fin du login de Claude Code (dernière lecture de son entrée) : l'avis s'affiche une semaine avant.
+    private(set) var claudeCodeLoginEndsAt: Date?
+    var claudeCodeLoginEndsSoon: Bool {
+        #if DEBUG
+        if demoLoginEnds { return ClaudeCodeLogin.endsSoon(claudeCodeLoginEndsAt, now: now) }
+        #endif
+        guard let account, account.connectionMethod == .claudeCode, account.status == .connected else { return false }
+        return ClaudeCodeLogin.endsSoon(claudeCodeLoginEndsAt, now: now)
+    }
     var connectionError: String?
     /// Prévisions affichées (003), stabilisées par l'hystérésis ; recalculées à chaque relevé réussi.
     private(set) var forecasts: [String: Forecast] = [:]
@@ -115,6 +124,12 @@ final class AppModel {
     @ObservationIgnored var demoForecasts: [String: Forecast] = [:]
     @ObservationIgnored var demoObservers: [any NSObjectProtocol] = []
     @ObservationIgnored var demoHourly: HourlyHistory?
+    /// Fin de login fictive (`loginends`) : l'avis s'affiche sans compte Claude Code.
+    @ObservationIgnored var demoLoginEnds = false
+    func setDemoLoginEnd(_ end: Date?) {
+        demoLoginEnds = end != nil
+        claudeCodeLoginEndsAt = end
+    }
     #endif
 
     func start() {
@@ -146,6 +161,7 @@ final class AppModel {
                 try? await Task.sleep(for: .seconds(30), tolerance: .seconds(5))
                 self?.tick()
                 await self?.recoverIfExpired()
+                await self?.rereadLoginIfEnding()
             }
         }
         if let account, account.status == .connected {
@@ -153,6 +169,7 @@ final class AppModel {
                 // Le jeton n'est qu'en mémoire : relecture silencieuse avant le premier relevé.
                 Task {
                     let recovery = await connection.recoverClaudeCodeToken()
+                    claudeCodeLoginEndsAt = connection.claudeCodeLoginEndsAt
                     if recovery == .recovered { startCoordinator(for: account) } else { noteRecovery(recovery); markExpired() }
                 }
             } else {
@@ -266,6 +283,7 @@ final class AppModel {
     /// Retient pourquoi la relecture silencieuse a échoué ; une relecture trop rapprochée ne dit rien de neuf.
     private func noteRecovery(_ recovery: ClaudeCodeRecovery) {
         guard recovery != .throttled else { return }
+        claudeCodeLoginEndsAt = connection.claudeCodeLoginEndsAt
         claudeCodeAccessNeeded = recovery == .accessNeeded
         claudeCodeSignedOut = recovery == .signedOut
         Log.auth.notice("Claude Code recovery: \(String(describing: recovery), privacy: .public)")
@@ -275,6 +293,41 @@ final class AppModel {
     private func recoverIfExpired() async {
         guard let account, account.connectionMethod == .claudeCode, account.status == .expired, !isConnecting else { return }
         await handleReauth()
+    }
+
+    /// Tant que l'avis de fin de login s'affiche, relit l'entrée sans dialogue (au plus une fois par minute) : une
+    /// reconnexion dans Claude Code repousse l'échéance et l'avis disparaît. Si Claude Code a réécrit son entrée,
+    /// macOS refuse cette lecture : l'avis propose alors d'autoriser l'accès.
+    private func rereadLoginIfEnding() async {
+        guard claudeCodeLoginEndsSoon, !isConnecting else { return }
+        let recovery = await connection.recoverClaudeCodeToken()
+        guard recovery != .throttled else { return }
+        claudeCodeLoginEndsAt = connection.claudeCodeLoginEndsAt
+        claudeCodeAccessNeeded = recovery == .accessNeeded
+    }
+
+    /// Ouvre le Terminal sur `claude auth login` (connexion dans le navigateur). Un fichier `.command` plutôt qu'un
+    /// AppleScript : aucune autorisation d'automatisation à demander. Le tick reprend ensuite le nouveau jeton.
+    func signInToClaudeCode() {
+        connectionError = nil
+        guard let binary = ClaudeCLI.locate(home: NSHomeDirectory(), path: ProcessInfo.processInfo.environment["PATH"],
+                                            isExecutable: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            connectionError = ConnectionError.claudeCodeRenewalFailed(.notFound).localizedDescription
+            return
+        }
+        let message = String(localized: "Signed in? Notch Usage reconnects within a minute. You can close this window.")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("notch-usage-claude-login.command")
+        do {
+            try ClaudeCodeLogin.terminalScript(binary: binary, closingMessage: message).write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
+        } catch {
+            connectionError = String(localized: "Could not open Terminal. Run claude auth login in Terminal yourself.")
+            return
+        }
+        Log.auth.notice("Claude Code sign-in opened in Terminal")
+        if !NSWorkspace.shared.open(url) {
+            connectionError = String(localized: "Could not open Terminal. Run claude auth login in Terminal yourself.")
+        }
     }
 
     private func markExpired() {
@@ -445,6 +498,7 @@ final class AppModel {
     private func setAccount(_ account: Account?) {
         self.account = account
         if account?.status == .connected { connectionError = nil; claudeCodeAccessNeeded = false; claudeCodeSignedOut = false }
+        claudeCodeLoginEndsAt = connection.claudeCodeLoginEndsAt
         if let account, let data = try? JSONEncoder().encode(account) {
             defaults.set(data, forKey: Self.accountKey)
         } else {

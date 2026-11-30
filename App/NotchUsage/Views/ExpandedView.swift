@@ -13,6 +13,7 @@ struct ExpandedView: View {
             if !model.claude.visibleSessions.waiting.isEmpty { ClaudeSessionsSection() }
             switch d.content {
             case .limits:
+                if model.claudeCodeLoginEndsSoon, let end = model.claudeCodeLoginEndsAt { loginNotice(end) }
                 ForEach(d.limits) { limit in
                     LimitRow(limit: limit, now: model.now, highlighted: d.alertLevel != .none && limit.id == d.headline?.limit.id,
                              settings: model.alertSettings, forecast: d.forecasts[limit.id])
@@ -86,10 +87,40 @@ struct ExpandedView: View {
             : String(localized: "Your Claude Code session has expired. Renew it here: Notch Usage asks Claude Code for a one-word reply, which counts as a tiny request. Or run claude in Terminal, or sign in with your browser.")
     }
 
+    /// Fin du login de Claude Code dans moins d'une semaine (ou passée, le jeton en cours servant encore).
+    private func loginNotice(_ end: Date) -> some View {
+        let date = end.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute())
+        let ahead = end > model.now
+        let title = ahead ? String(localized: "Claude Code sign-in ends soon") : String(localized: "Claude Code sign-in has ended")
+        let message = ahead
+            ? String(localized: "Claude Code will sign you out on \(date). Sign in again now to keep Notch Usage connected.")
+            : String(localized: "Claude Code signed you out on \(date). Sign in again before Notch Usage disconnects.")
+        return VStack(alignment: .leading, spacing: 6) {
+            statusBlock(icon: "clock.badge.exclamationmark", title: title, message: message)
+            HStack {
+                if model.claudeCodeAccessNeeded {
+                    Button("Allow access") { model.connectWithClaudeCode() }
+                } else {
+                    Button("Sign in to Claude Code") { model.signInToClaudeCode() }
+                }
+            }
+            .controlSize(.small)
+            .disabled(model.isConnecting)
+            if let error = model.connectionError {
+                Text(error).font(.caption).foregroundStyle(.orange)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+    }
+
     private var reconnectButtons: some View {
         HStack {
             if model.claudeCodeSignedOut {
                 // Rien à renouveler : la reconnexion se fait dans Claude Code.
+                Button("Sign in to Claude Code") { model.signInToClaudeCode() }
+                    .buttonStyle(.borderedProminent)
             } else if model.claudeCodeAvailable && model.account?.connectionMethod == .claudeCode {
                 Button { model.renewClaudeCodeSession() } label: {
                     if model.isRenewing {

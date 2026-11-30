@@ -12,7 +12,7 @@
 //   swift scripts/demo.swift hover=1 click=225,175 wait=2 snapshot   # commandes brutes, dans l'ordre
 //
 // Commandes brutes : demo=<état>, hover=0|1, click=<x>,<y> (points depuis le coin haut gauche), escape, menusettings,
-// snapshot, tick, wait=<secondes>.
+// snapshot, tick, wait=<secondes>, loginends=<jours>|off (avis de fin du login de Claude Code).
 import Foundation
 
 let states = ["normal", "far", "near", "imminent25", "imminent", "pace", "warning", "critical", "blocked", "offline", "reauth", "off"]
