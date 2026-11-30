@@ -25,6 +25,7 @@ public actor RefreshCoordinator {
     private var lastRequestAt: Date?
     private var lastDelay: Duration
     private var stopped = false
+    private var loopEnded = false
     /// Délai demandé par `resume`/`refreshNow` pour la prochaine itération (court-circuite le délai planifié).
     private var overrideDelay: Duration?
 
@@ -90,6 +91,14 @@ public actor RefreshCoordinator {
 
     public var isPaused: Bool { !pauseReasons.isEmpty }
 
+    /// Ce que la boucle attend (tests) : son repos se lit ici plutôt qu'au nombre de `Task.yield()`.
+    enum LoopWait: Equatable { case none, sleep, resume, ended }
+    var loopWait: LoopWait {
+        if loopEnded { return .ended }
+        if !resumeWaiters.isEmpty { return .resume }
+        return sleepTask != nil ? .sleep : .none
+    }
+
     /// Nouvel intervalle (curseur des réglages) sans recréer le coordinateur : dernière requête, backoff et pauses
     /// restent en place, donc aucune rafale et jamais deux requêtes à moins de `minimumInterval`.
     public func update(policy: RefreshPolicy) {
@@ -117,6 +126,7 @@ public actor RefreshCoordinator {
     }
 
     private func runLoop() async {
+        defer { loopEnded = true }
         while !stopped, !Task.isCancelled {
             if !pauseReasons.isEmpty {
                 await waitUntilResumed()

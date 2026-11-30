@@ -19,13 +19,26 @@ struct RefreshCoordinatorTests {
     actor StateCollector {
         private(set) var states: [FetchState] = []
         func append(_ s: FetchState) { states.append(s) }
-        /// Le consommateur du stream tourne en concurrence : on attend la condition (borné).
+        /// Le consommateur du stream tourne en concurrence : on attend la condition, borné en temps réel.
         func waitUntil(_ predicate: @Sendable ([FetchState]) -> Bool) async -> [FetchState] {
-            for _ in 0..<200 {
-                if predicate(states) { return states }
-                await Task.yield()
+            let deadline = ContinuousClock.now + .seconds(5)
+            while !predicate(states), ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(1))
             }
             return states
+        }
+    }
+
+    /// Repos de la boucle : elle dort sur l'horloge, attend une reprise ou s'est terminée ; `fetchBlocked` couvre un
+    /// relevé retenu par `GatedUsageProvider`. `settle` et `advance` attendent ce repos.
+    static func parked(_ c: RefreshCoordinator, _ clock: TestClock,
+                       fetchBlocked: (@Sendable () async -> Bool)? = nil) -> @Sendable () async -> Bool {
+        {
+            switch await c.loopWait {
+            case .ended, .resume: return true
+            case .sleep: return clock.pendingSleepers > 0
+            case .none: return await fetchBlocked?() ?? false
+            }
         }
     }
 
@@ -36,6 +49,7 @@ struct RefreshCoordinatorTests {
         let clock = TestClock()
         let c = RefreshCoordinator(provider: provider, policy: RefreshPolicy(settings: RefreshSettings(interval: interval)), store: store, clock: clock,
                                    pausedFor: reasons)
+        clock.isQuiescent = Self.parked(c, clock)
         let collector = StateCollector()
         let stream = c.states
         Task { for await s in stream { await collector.append(s) } }
@@ -180,7 +194,7 @@ struct RefreshCoordinatorTests {
         #expect(await h.coordinator.state == .reauthRequired(previous: snapA))
         await h.clock.advance(by: 3600)
         #expect(await h.provider.calls == 2)
-        #expect(await h.clock.pendingSleepers == 0)
+        #expect(h.clock.pendingSleepers == 0)
     }
 
     /// Une réponse sans limite exploitable peut être passagère (ou l'abonnement changer) : la boucle ne s'arrête
@@ -256,8 +270,7 @@ struct RefreshCoordinatorTests {
         let store = MemorySnapshotStore()
         let c = RefreshCoordinator(provider: provider, policy: RefreshPolicy(settings: RefreshSettings()), store: store, clock: TestClock())
         await c.start()
-        for _ in 0..<200 where await provider.calls == 0 { await Task.yield() }
-        #expect(await provider.calls == 1)
+        #expect(await eventually { await provider.inFlight == 1 })
         await c.stop()
         await provider.release()
         for _ in 0..<200 { await Task.yield() }
@@ -272,11 +285,15 @@ struct RefreshCoordinatorTests {
         let clock = TestClock()
         let c = RefreshCoordinator(provider: provider, policy: RefreshPolicy(settings: RefreshSettings(interval: .seconds(180))),
                                    store: MemorySnapshotStore(), clock: clock)
+        clock.isQuiescent = Self.parked(c, clock, fetchBlocked: { await provider.inFlight > 0 })
         await c.start()
-        for _ in 0..<200 where await provider.calls == 0 { await Task.yield() }
+        await clock.settle()
+        // Le relevé doit être en vol pendant `refreshNow`, sinon le test ne vérifie pas ce cas.
+        try #require(await provider.inFlight == 1)
         await c.refreshNow()
         await provider.release()
         await clock.settle()
+        #expect(clock.pendingSleepers == 1)
         await clock.advance(by: 179)
         #expect(await provider.calls == 1)
         await clock.advance(by: 1)
