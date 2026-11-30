@@ -78,6 +78,8 @@ actor GatedUsageProvider: UsageProvider {
     private let snapshot: UsageSnapshot
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private(set) var calls = 0
+    /// Requêtes suspendues dans `fetch`, que `release()` libérera.
+    var inFlight: Int { waiters.count }
     init(_ snapshot: UsageSnapshot) { self.snapshot = snapshot }
     func fetch() async throws(FetchError) -> UsageSnapshot {
         calls += 1
@@ -90,77 +92,81 @@ actor GatedUsageProvider: UsageProvider {
     }
 }
 
-/// Horloge pilotée par les tests : `sleep` suspend jusqu'à `advance`.
-actor TestClock: Clock {
-    private(set) var current: Date
-    private var sleepers: [(id: UUID, deadline: Date, continuation: CheckedContinuation<Void, Error>)] = []
-
-    init(start: Date = .iso("2026-11-01T10:00:00Z")) { current = start }
-
-    nonisolated var now: Date {
-        // Lecture synchrone demandée par le protocole : on passe par un snapshot non isolé.
-        nowBox.value
+/// Attend qu'une condition devienne vraie, borné en temps réel. Un nombre fixe de `Task.yield()` ne suffit pas sur
+/// un runner de CI chargé : la tâche observée peut ne pas encore avoir tourné.
+func eventually(within timeout: Duration = .seconds(5), _ condition: () async -> Bool) async -> Bool {
+    let deadline = ContinuousClock.now + timeout
+    while ContinuousClock.now < deadline {
+        if await condition() { return true }
+        try? await Task.sleep(for: .milliseconds(1))
     }
-    private let nowBox = LockedBox<Date>(.iso("2026-11-01T10:00:00Z"))
+    return await condition()
+}
+
+/// Horloge pilotée par les tests : `sleep` suspend jusqu'à `advance`. Sans actor : un sommeil s'enregistre et
+/// s'annule de façon synchrone, donc `pendingSleepers` dit vrai dès que `cancel()` est revenu.
+final class TestClock: Clock, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _current: Date
+    private var sleepers: [(id: UUID, deadline: Date, continuation: CheckedContinuation<Void, Error>)] = []
+    /// Vrai quand le système testé n'a plus rien à faire sans événement extérieur. Sans lui, `settle` retombe sur
+    /// des `Task.yield()`, insuffisants sur un runner chargé.
+    private var _isQuiescent: (@Sendable () async -> Bool)?
+
+    init(start: Date = .iso("2026-11-01T10:00:00Z")) { _current = start }
+
+    var now: Date { lock.withLock { _current } }
+    var current: Date { now }
+    var pendingSleepers: Int { lock.withLock { sleepers.count } }
+    var isQuiescent: (@Sendable () async -> Bool)? {
+        get { lock.withLock { _isQuiescent } }
+        set { lock.withLock { _isQuiescent = newValue } }
+    }
 
     func sleep(for duration: Duration, tolerance: Duration) async throws {
-        let deadline = current.addingTimeInterval(duration.seconds)
         let id = UUID()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
-                sleepers.append((id, deadline, c))
+                lock.withLock {
+                    // Annulé avant l'enregistrement : le gestionnaire d'annulation n'a rien trouvé à retirer.
+                    if Task.isCancelled { c.resume(throwing: CancellationError()); return }
+                    sleepers.append((id, _current.addingTimeInterval(duration.seconds), c))
+                }
             }
         } onCancel: {
-            Task { await self.cancelSleeper(id) }
-        }
-    }
-
-    private func cancelSleeper(_ id: UUID) {
-        guard let i = sleepers.firstIndex(where: { $0.id == id }) else { return }
-        let s = sleepers.remove(at: i)
-        s.continuation.resume(throwing: CancellationError())
-    }
-
-    /// Avance le temps et réveille les dormeurs échus, un par un, dans l'ordre des échéances.
-    func advance(by seconds: TimeInterval) async {
-        let target = current.addingTimeInterval(seconds)
-        // La boucle peut ne pas encore dormir : sans cette attente, l'horloge avance à vide.
-        for _ in 0..<500 {
-            if !sleepers.isEmpty { break }
-            await Task.yield()
-        }
-        while let next = sleepers.filter({ $0.deadline <= target }).min(by: { $0.deadline < $1.deadline }) {
-            current = max(current, next.deadline)
-            nowBox.value = current
-            sleepers.removeAll { $0.id == next.id }
-            next.continuation.resume()
-            // Laisse la boucle réveillée faire son relevé et réarmer son sommeil avant de continuer.
-            for _ in 0..<500 {
-                await Task.yield()
-                if !sleepers.isEmpty { break }
+            let removed = lock.withLock { () -> CheckedContinuation<Void, Error>? in
+                guard let i = sleepers.firstIndex(where: { $0.id == id }) else { return nil }
+                return sleepers.remove(at: i).continuation
             }
+            removed?.resume(throwing: CancellationError())
+        }
+    }
+
+    /// Avance le temps et réveille les dormeurs échus, un par un, dans l'ordre des échéances ; chaque réveil est
+    /// suivi d'un retour au repos, pour qu'un sommeil réarmé parte de la bonne heure.
+    func advance(by seconds: TimeInterval) async {
+        await settle()
+        let target = now.addingTimeInterval(seconds)
+        while let next = lock.withLock({ () -> CheckedContinuation<Void, Error>? in
+            guard let s = sleepers.filter({ $0.deadline <= target }).min(by: { $0.deadline < $1.deadline }) else { return nil }
+            sleepers.removeAll { $0.id == s.id }
+            _current = max(_current, s.deadline)
+            return s.continuation
+        }) {
+            next.resume()
             await settle()
         }
-        current = target
-        nowBox.value = current
+        lock.withLock { _current = target }
         await settle()
     }
 
-    /// Laisse les tâches en cours progresser jusqu'à leur prochain `sleep`.
+    /// Laisse les tâches en cours progresser jusqu'au repos.
     func settle() async {
-        for _ in 0..<50 { await Task.yield() }
-    }
-
-    var pendingSleepers: Int { sleepers.count }
-}
-
-final class LockedBox<T: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var _value: T
-    init(_ v: T) { _value = v }
-    var value: T {
-        get { lock.withLock { _value } }
-        set { lock.withLock { _value = newValue } }
+        if let isQuiescent {
+            _ = await eventually { await isQuiescent() }
+        } else {
+            for _ in 0..<50 { await Task.yield() }
+        }
     }
 }
 
