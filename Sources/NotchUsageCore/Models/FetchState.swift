@@ -29,6 +29,8 @@ public enum ParseError: Error, Sendable, Equatable {
 public enum CredentialError: Error, Sendable, Equatable {
     case missingOAuthSection
     case invalidJSON
+    /// Section OAuth présente mais jeton vidé : Claude Code s'est déconnecté (`loginEnded`, ex. `time_limit`).
+    case signedOut
 }
 
 /// État courant du rafraîchissement, non persisté.

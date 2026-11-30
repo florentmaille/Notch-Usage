@@ -19,7 +19,7 @@ struct AppPresentationTests {
     }
 
     @Test func everyConnectionErrorHasAMessage() {
-        let errors: [ConnectionError] = [.claudeCodeUnavailable, .claudeCodeAccessDenied, .claudeCodeMalformed, .claudeCodeExpired(.max),
+        let errors: [ConnectionError] = [.claudeCodeUnavailable, .claudeCodeAccessDenied, .claudeCodeMalformed, .claudeCodeSignedOut, .claudeCodeExpired(.max),
                                          .claudeCodeRenewalFailed(.notFound), .claudeCodeRenewalFailed(.notLoggedIn),
                                          .claudeCodeRenewalFailed(.timedOut), .claudeCodeRenewalFailed(.failed), .invalidSessionKey,
                                          .fetch(.unauthorized), .fetch(.unsupported), .fetch(.challenge), .fetch(.malformed)]

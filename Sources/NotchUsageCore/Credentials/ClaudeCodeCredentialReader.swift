@@ -18,9 +18,12 @@ public enum ClaudeCodeCredentialReader {
         guard let root = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any] else {
             throw CredentialError.invalidJSON
         }
-        guard let oauth = root["claudeAiOauth"] as? [String: Any],
-              let token = oauth["accessToken"] as? String, !token.isEmpty else {
+        guard let oauth = root["claudeAiOauth"] as? [String: Any] else {
             throw CredentialError.missingOAuthSection
+        }
+        // À la fin d'une session (limite de durée de l'organisation…), Claude Code garde la section mais vide les jetons.
+        guard let token = oauth["accessToken"] as? String, !token.isEmpty else {
+            throw CredentialError.signedOut
         }
         return ClaudeCodeToken(
             accessToken: token,

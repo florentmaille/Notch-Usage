@@ -51,6 +51,9 @@ struct ConnectionManagerTests {
         await #expect(throws: ConnectionError.claudeCodeMalformed) {
             try await manager(source: StubClaudeCodeSource(json: Data("{}".utf8)), http: http).connectWithClaudeCode()
         }
+        await #expect(throws: ConnectionError.claudeCodeSignedOut) {
+            try await manager(source: StubClaudeCodeSource(json: credentialsJSON(token: "")), http: http).connectWithClaudeCode()
+        }
         await #expect(throws: ConnectionError.claudeCodeExpired(.max)) {
             try await manager(source: StubClaudeCodeSource(json: credentialsJSON()), http: http, at: Date.iso("2026-01-01T00:00:00Z")).connectWithClaudeCode()
         }
@@ -92,6 +95,8 @@ struct ConnectionManagerTests {
         #expect(await missing.recoverClaudeCodeToken() == .unavailable)
         let garbled = manager(source: StubClaudeCodeSource(json: Data("{}".utf8)), http: StubHTTPClient([]))
         #expect(await garbled.recoverClaudeCodeToken() == .unavailable)
+        let signedOut = manager(source: StubClaudeCodeSource(json: credentialsJSON(token: "")), http: StubHTTPClient([]))
+        #expect(await signedOut.recoverClaudeCodeToken() == .signedOut)
     }
 
     /// Reconnexion sur clic : la lecture avec dialogue suffit quand le jeton est bon. Aucune requête à Claude Code.
@@ -134,6 +139,12 @@ struct ConnectionManagerTests {
         let missing = manager(source: StubClaudeCodeSource(json: nil, exists: false), http: StubHTTPClient([]))
         await #expect(throws: ConnectionError.claudeCodeUnavailable) {
             try await missing.reconnectWithClaudeCode(renew: { renewals += 1; return .renewed })
+        }
+        #expect(renewals == 0)
+        // Claude Code déconnecté : le CLI ne renouvellerait rien.
+        let signedOut = manager(source: StubClaudeCodeSource(json: credentialsJSON(token: "")), http: StubHTTPClient([]))
+        await #expect(throws: ConnectionError.claudeCodeSignedOut) {
+            try await signedOut.reconnectWithClaudeCode(renew: { renewals += 1; return .renewed })
         }
         #expect(renewals == 0)
     }

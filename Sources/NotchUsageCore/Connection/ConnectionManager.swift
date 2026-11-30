@@ -6,6 +6,8 @@ public enum ConnectionError: Error, Sendable, Equatable {
     /// L'entrée existe, mais macOS n'a pas laissé l'app la lire (dialogue du Trousseau décliné).
     case claudeCodeAccessDenied
     case claudeCodeMalformed
+    /// Claude Code s'est déconnecté (jetons vidés) : seule une nouvelle connexion dans Claude Code y remédie.
+    case claudeCodeSignedOut
     /// Claude Code ne renouvelle son jeton que lorsqu'on l'utilise ; l'app ne le rafraîchit jamais (R1).
     case claudeCodeExpired(SubscriptionType)
     /// Le jeton était expiré et le CLI n'a pas pu le renouveler.
@@ -25,6 +27,8 @@ public enum ClaudeCodeRecovery: Sendable, Equatable {
     /// L'entrée existe, macOS refuse la lecture sans dialogue (Claude Code vient de la réécrire) : il faut l'accord
     /// de l'utilisateur, pas une requête à Claude.
     case accessNeeded
+    /// Claude Code s'est déconnecté : rien à renouveler, il faut s'y reconnecter.
+    case signedOut
     /// Entrée absente, ou contenu illisible.
     case unavailable
     /// Relecture trop rapprochée de la précédente (`RecoveryGate`).
@@ -67,7 +71,9 @@ public final class ConnectionManager {
         do { json = try await claudeCode.readRawJSON(interactive: true) } catch { throw .claudeCodeUnavailable }
         guard let json else { throw claudeCode.entryExists() ? .claudeCodeAccessDenied : .claudeCodeUnavailable }
         let token: ClaudeCodeToken
-        do { token = try ClaudeCodeCredentialReader.accessToken(from: json) } catch { throw .claudeCodeMalformed }
+        do { token = try ClaudeCodeCredentialReader.accessToken(from: json) } catch {
+            throw error == .signedOut ? .claudeCodeSignedOut : .claudeCodeMalformed
+        }
         guard !token.isExpired(at: now()) else {
             log("Claude Code token expired, waiting for renewal")
             throw .claudeCodeExpired(token.subscriptionType)
@@ -95,7 +101,10 @@ public final class ConnectionManager {
         guard let json = try? await claudeCode.readRawJSON(interactive: false) else {
             return claudeCode.entryExists() ? .accessNeeded : .unavailable
         }
-        guard let token = try? ClaudeCodeCredentialReader.accessToken(from: json) else { return .unavailable }
+        let token: ClaudeCodeToken
+        do { token = try ClaudeCodeCredentialReader.accessToken(from: json) } catch {
+            return error == .signedOut ? .signedOut : .unavailable
+        }
         guard !token.isExpired(at: now()) else { return .expired }
         let current = try? credentials.read(.oauthAccessToken)
         guard token.accessToken != current else { return .unchanged }

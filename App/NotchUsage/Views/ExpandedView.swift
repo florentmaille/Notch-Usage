@@ -79,6 +79,7 @@ struct ExpandedView: View {
         guard model.account?.connectionMethod == .claudeCode else {
             return String(localized: "Your claude.ai session has expired. Sign in again.")
         }
+        if model.claudeCodeSignedOut { return ConnectionError.claudeCodeSignedOut.localizedDescription }
         // Lecture du Trousseau refusée sans dialogue : le jeton est bon, il ne manque que l'accord.
         return model.claudeCodeAccessNeeded
             ? String(localized: "macOS asks again before Notch Usage can read the Claude Code session in your Keychain. Allow access to reconnect: nothing is sent to Claude.")
@@ -87,7 +88,9 @@ struct ExpandedView: View {
 
     private var reconnectButtons: some View {
         HStack {
-            if model.claudeCodeAvailable && model.account?.connectionMethod == .claudeCode {
+            if model.claudeCodeSignedOut {
+                // Rien à renouveler : la reconnexion se fait dans Claude Code.
+            } else if model.claudeCodeAvailable && model.account?.connectionMethod == .claudeCode {
                 Button { model.renewClaudeCodeSession() } label: {
                     if model.isRenewing {
                         HStack(spacing: 4) { ProgressView().controlSize(.mini); Text("Renewing…") }

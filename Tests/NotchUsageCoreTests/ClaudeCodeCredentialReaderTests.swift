@@ -24,6 +24,14 @@ struct ClaudeCodeCredentialReaderTests {
         }
     }
 
+    /// Fin de session Claude Code : section OAuth gardée, jetons vidés.
+    @Test func signedOutEntry() {
+        let json = #"{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"subscriptionType":"team","loginEnded":"time_limit"}}"#
+        #expect(throws: CredentialError.signedOut) {
+            try ClaudeCodeCredentialReader.accessToken(from: Data(json.utf8))
+        }
+    }
+
     @Test func invalidJSON() {
         #expect(throws: CredentialError.invalidJSON) {
             try ClaudeCodeCredentialReader.accessToken(from: Data("{not json".utf8))
