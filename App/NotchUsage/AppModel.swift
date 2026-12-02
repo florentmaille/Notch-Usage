@@ -242,7 +242,7 @@ final class AppModel {
         hourlyHistory = hourlyHistory.appending(snapshot)
         try? snapshots.saveHourlyHistory(hourlyHistory)
         let previous = forecasts
-        forecasts = debouncer.push(PaceForecaster.forecasts(history: history, snapshot: snapshot, now: Date()))
+        forecasts = debouncer.push(PaceForecaster.forecasts(history: history, hourly: hourlyHistory, snapshot: snapshot, now: Date()))
         for (id, forecast) in forecasts where previous[id] != forecast {
             Log.refresh.notice("forecast \(id, privacy: .public): \(String(describing: forecast), privacy: .public)")
         }
@@ -630,7 +630,8 @@ final class AppModel {
         #endif
         if display.content == .limits, let weekly = display.limits.first(where: { $0.kind == .weeklyAll }) {
             let forecast = display.forecasts[weekly.id]
-                ?? PaceForecaster.weeklyForecast(utilization: weekly.utilization, resetsAt: weekly.resetsAt, now: now)
+                ?? PaceForecaster.weeklyForecast(utilization: weekly.utilization, resetsAt: weekly.resetsAt,
+                                              readings: hourly.readings(for: weekly.id), now: now)
             weekCurve = WeekCurve.make(limit: weekly, history: hourly, forecast: forecast, now: now)
         } else {
             weekCurve = nil

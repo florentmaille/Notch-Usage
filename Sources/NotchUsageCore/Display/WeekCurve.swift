@@ -59,10 +59,11 @@ public struct WeekCurve: Sendable, Equatable {
             projection = .blocks(at: date, fraction: fraction(date))
             tint = NotchSignal.Island.tint(NotchSignal.Edge.tier(blockAt: date, now: now))
         case .holdsUntilReset?:
-            // Même rythme que la 016 : usage moyen depuis le début de la semaine, nuits comprises.
-            let elapsed = now.timeIntervalSince(start)
+            // Même rythme que la prévision hebdomadaire.
+            let pace = PaceForecaster.weeklyPace(utilization: limit.utilization, resetsAt: resetsAt,
+                                                 readings: history.readings(for: limit.id), now: now)
             // Plafonné : la prévision affichée peut dater du relevé précédent (anti-rebond), « tient » reste sous 100 %.
-            projection = .holds(atReset: min(100, elapsed > 0 ? limit.utilization * week / elapsed : limit.utilization))
+            projection = .holds(atReset: min(100, limit.utilization + max(0, pace) * resetsAt.timeIntervalSince(now)))
         case .unavailable?, nil:
             break
         }
