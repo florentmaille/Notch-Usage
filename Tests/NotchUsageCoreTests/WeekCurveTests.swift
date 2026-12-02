@@ -54,14 +54,18 @@ struct WeekCurveTests {
 
     /// La prévision affichée peut dater du relevé précédent (anti-rebond) : « tient » ne dépasse jamais 100 %.
     @Test func holdsProjectionIsCappedAt100() {
-        guard case .curve(let c)? = curve(60, history([(10, 20), (50, 45)]), forecast: .holdsUntilReset) else { Issue.record("curve"); return }
+        guard case .curve(let c)? = curve(80, history([(10, 20), (50, 45)]), forecast: .holdsUntilReset) else { Issue.record("curve"); return }
         #expect(c.projection == .holds(atReset: 100))
     }
 
-    @Test func holdsProjectsToTheResetWithThe016Formula() {
+    @Test func holdsProjectsToTheResetWithTheWeeklyPace() {
         guard case .curve(let c)? = curve(23, history([(10, 2), (50, 12)]), forecast: .holdsUntilReset) else { Issue.record("curve"); return }
         guard case .holds(let atReset) = c.projection else { Issue.record("holds"); return }
-        #expect(abs(atReset - 23 * 168.0 / 90) < 1e-9)
+        // Tranches de 24 h depuis 90 h, usage interpolé : 6,6 (w 1), 6,4 (w ½), 6 (w ¼), puis 4 en 18 h (w ⅛).
+        let consumed: Double = 6.6 + 0.5 * 6.4 + 0.25 * 6.0 + 0.125 * 4.0
+        let hours: Double = 24.0 * 1.75 + 18.0 * 0.125
+        let pacePerHour: Double = consumed / hours
+        #expect(abs(atReset - (23 + pacePerHour * 78)) < 1e-9)
         #expect(c.tint == .calm)
     }
 
