@@ -146,7 +146,8 @@ struct PaceForecasterTests {
         #expect(PaceForecaster.weeklyForecast(utilization: 35, resetsAt: now.addingTimeInterval(4 * 86400), now: now) == .holdsUntilReset)
         let (forecast, pace) = weekly([5, 10, 35])
         #expect(abs(pace - 28.75 / 1.75) < 1e-9)
-        #expect(abs((minutes(forecast) ?? 0) - 65 / (28.75 / 1.75) * 1440) < 1e-6)
+        let expected: Double = 65.0 / (28.75 / 1.75) * 1440.0
+        #expect(abs((minutes(forecast) ?? 0) - expected) < 1e-6)
     }
 
     @Test func partialFirstSliceWeighsByItsLength() {
@@ -157,7 +158,9 @@ struct PaceForecasterTests {
             Reading(limitID: "weekly_all", at: start.addingTimeInterval($0.0 * 86400), utilization: $0.1, resetsAt: reset)
         }
         let pace = PaceForecaster.weeklyPace(utilization: 30, resetsAt: reset, readings: readings, now: now) * 86400
-        #expect(abs(pace - (5 + 0.5 * 5 + 0.25 * 20) / (1 + 0.5 + 0.25 * 0.5)) < 1e-9)
+        let consumed: Double = 5.0 + 0.5 * 5.0 + 0.25 * 20.0
+        let days: Double = 1.0 + 0.5 + 0.25 * 0.5
+        #expect(abs(pace - consumed / days) < 1e-9)
     }
 
     @Test func weeklyPaceIgnoresReadingsOfAnotherPeriod() {
