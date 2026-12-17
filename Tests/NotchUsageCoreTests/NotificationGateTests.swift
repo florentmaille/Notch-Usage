@@ -49,4 +49,14 @@ struct NotificationGateTests {
         let again = gate.shouldNotify(limitID: "session", reason: .critical, resetsAt: nil)
         #expect(first && !again)
     }
+
+    /// Journée chargée (022) : le début du jour tient lieu de période, une notification par limite et par jour.
+    @Test func heavyDayFiresOncePerDay() {
+        var gate = NotificationGate()
+        let monday = Date.iso("2026-12-14T00:00:00Z")
+        let first = gate.shouldNotify(limitID: "weekly_all", reason: .heavyDay, resetsAt: monday)
+        let again = gate.shouldNotify(limitID: "weekly_all", reason: .heavyDay, resetsAt: monday)
+        let tuesday = gate.shouldNotify(limitID: "weekly_all", reason: .heavyDay, resetsAt: monday.addingTimeInterval(24 * 3600))
+        #expect(first && !again && tuesday)
+    }
 }

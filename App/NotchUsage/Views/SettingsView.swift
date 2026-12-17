@@ -99,6 +99,10 @@ struct SettingsView: View {
                 row("Notify me before a block", isOn: Binding(
                     get: { model.alertSettings.notifications },
                     set: { model.setNotificationsEnabled($0) }))
+                // Journée chargée (022) : seuil réglable dans « Avancé ».
+                row("Notify me of a heavy day", isOn: Binding(
+                    get: { model.alertSettings.heavyDay },
+                    set: { model.setHeavyDayEnabled($0) }))
                 // Sessions Claude Code en attente (017) : abonnement aux hooks, réversible ; notification en option.
                 row("Follow Claude Code", isOn: Binding(
                     get: { model.claude.follows },
@@ -188,6 +192,11 @@ struct SettingsView: View {
                 HStack { Circle().fill(.red).frame(width: 8, height: 8); Text("Critical at \(model.alertSettings.criticalThreshold)%") }
             }
             .disabled(!model.alertSettings.enabled)
+            Stepper(value: Binding(get: { model.alertSettings.heavyDayThreshold }, set: { model.setHeavyDayThreshold($0) }),
+                    in: AlertSettings.heavyDayRange, step: 5) {
+                Text("Heavy day at \(model.alertSettings.heavyDayThreshold)% of the week")
+            }
+            .disabled(!model.alertSettings.heavyDay)
             Text("Thresholds colour the gauge for weekly limits and before a forecast exists. Claude rate-limits usage requests: 3 minutes is a safe refresh.")
                 .font(.caption2).foregroundStyle(.secondary)
         }

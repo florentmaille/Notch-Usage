@@ -542,6 +542,16 @@ final class AppModel {
         saveAlertSettings()
     }
 
+    func setHeavyDayEnabled(_ enabled: Bool) {
+        alertSettings.heavyDay = enabled
+        saveAlertSettings()
+    }
+
+    func setHeavyDayThreshold(_ value: Int) {
+        alertSettings.setHeavyDayThreshold(value)
+        saveAlertSettings()
+    }
+
     /// Les nouveaux seuils s'appliquent aussitôt : le recalcul les lit, sans redémarrer le coordinateur.
     private func saveAlertSettings() {
         if let data = try? JSONEncoder().encode(alertSettings) { defaults.set(data, forKey: Self.alertsKey) }
@@ -637,6 +647,11 @@ final class AppModel {
             weekCurve = nil
         }
         notifier.notifyIfNeeded(signal: base, display: display, enabled: alertSettings.notifications, now: now)
+        // Journée chargée (022) : consommation hebdomadaire du jour, au moment du relevé, sur l'historique horaire.
+        if alertSettings.heavyDay, display.content == .limits, !display.fetchFailed, let snapshot = state.snapshot {
+            notifier.notifyHeavyDays(HeavyDay.detect(snapshot: snapshot, hourly: hourly, threshold: alertSettings.heavyDayThreshold),
+                                     forecasts: display.forecasts)
+        }
         // 019 : à côté d'un écran sans encoche, l'île porte le pourcentage au calme, où que l'on travaille.
         signal = surfaces.islandCarriesPercent ? base.carryingPercent(strings: .app) : base
         surfaces.render(display: display, trailingEar: signal.trailingEarWidth(now: now),

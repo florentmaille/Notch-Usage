@@ -25,6 +25,25 @@ final class SignalNotifier {
         }
     }
 
+    /// Journée chargée (022) : une notification par limite hebdomadaire et par jour, avec l'heure du blocage si la
+    /// prévision hebdomadaire en annonce un.
+    func notifyHeavyDays(_ days: [HeavyDay], forecasts: [String: Forecast]) {
+        for day in days where gate.shouldNotify(limitID: day.limit.id, reason: .heavyDay, resetsAt: day.dayStart) {
+            let content = UNMutableNotificationContent()
+            let name = LimitLabel.text(for: day.limit)
+            let percent = CompactStrip.Strings.app.percent(Int(day.consumed.rounded()))
+            content.title = String(localized: "Heavy day")
+            if case .blockAt(let date)? = forecasts[day.limit.id] {
+                content.body = String(localized: "\(name): \(percent) of the week used today. At this pace, blocked \(PaceText.when(date, for: day.limit)).")
+            } else {
+                content.body = String(localized: "\(name): \(percent) of the week used today.")
+            }
+            content.sound = .default
+            let id = "\(day.limit.id)-heavyDay-\(Int(day.dayStart.timeIntervalSince1970))"
+            deliver(UNNotificationRequest(identifier: id, content: content, trigger: nil), log: "heavyDay for \(day.limit.id)")
+        }
+    }
+
     /// Session Claude en attente (017, option désactivée par défaut) : approbation ou question, une par demande.
     func notifyClaude(name: String, kind: ClaudeWaitingKind, id: String) {
         guard kind.isBlocking else { return }

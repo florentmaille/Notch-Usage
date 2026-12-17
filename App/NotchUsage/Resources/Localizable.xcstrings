@@ -33,6 +33,26 @@
         }
       }
     },
+    "%@: %@ of the week used today.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ : %2$@ de la semaine utilisés aujourd’hui."
+          }
+        }
+      }
+    },
+    "%@: %@ of the week used today. At this pace, blocked %@.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ : %2$@ de la semaine utilisés aujourd’hui. À ce rythme, blocage %3$@."
+          }
+        }
+      }
+    },
     "%@: %@ used.": {
       "localizations": {
         "fr": {
@@ -673,6 +693,26 @@
         }
       }
     },
+    "Heavy day": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journée chargée"
+          }
+        }
+      }
+    },
+    "Heavy day at %lld%% of the week": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journée chargée à %lld %% de la semaine"
+          }
+        }
+      }
+    },
     "Hooks were changed outside the app.": {
       "localizations": {
         "fr": {
@@ -859,6 +899,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Me prévenir avant un blocage"
+          }
+        }
+      }
+    },
+    "Notify me of a heavy day": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me prévenir d’une journée chargée"
           }
         }
       }
