@@ -1,9 +1,10 @@
 import Foundation
 
-/// Une notification par limite, par motif et par période de réinitialisation (008). Valeur pure, en mémoire :
+/// Une notification par limite, par motif et par période de réinitialisation (008). Pour une journée chargée (022),
+/// la « période » est le début du jour. Valeur pure, en mémoire :
 /// un redémarrage peut renvoyer une notification déjà vue, jamais deux dans la même session.
 public struct NotificationGate: Sendable, Equatable {
-    public enum Reason: String, Sendable, Codable { case imminent, critical, exhausted }
+    public enum Reason: String, Sendable, Codable { case imminent, critical, exhausted, heavyDay }
 
     private struct Key: Hashable, Sendable {
         let limitID: String
